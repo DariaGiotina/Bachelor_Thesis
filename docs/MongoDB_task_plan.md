@@ -6,10 +6,10 @@ Four-week schedule for implementing in MongoDB what Phase O implemented in Oracl
 
 The plan front-loads these four results. Nothing from week 3 starts before all four run from an empty database.
 
-- [ ] **Structure:** every collection created with its `$jsonSchema` validator, its indexes and the views of the derived attributes (`db/mongo/setup.js`, `db/mongo/schema/*.json`). Tasks M3-M4.
-- [ ] **Data:** the shared seed loaded with the same keys as Oracle (`db/mongo/seed.js`). Task M5.
-- [ ] **Queries:** at least 10 numbered queries, each with its Romanian statement and the same expected count as the Oracle query of the same number (`db/mongo/queries.js`). Task M6.
-- [ ] **Function:** `exportUserJson(userId)`, the MongoDB counterpart of the PL/SQL function `export_user_json` (`db/mongo/functions.js`). Task M7.
+- [x] **Structure:** every collection created with its `$jsonSchema` validator, its indexes and the views of the derived attributes (`db/mongo/setup.js`, `db/mongo/schema/*.json`). Tasks M3-M4.
+- [x] **Data:** the shared seed loaded with the same keys as Oracle (`db/mongo/seed.js`). Task M5.
+- [x] **Queries:** at least 10 numbered queries, each with its Romanian statement and the same expected count as the Oracle query of the same number (`db/mongo/queries.js`). Task M6.
+- [x] **Function:** `exportUserJson(userId)`, the MongoDB counterpart of the PL/SQL function `export_user_json` (`db/mongo/functions.js`). Task M7.
 
 ## Decisions taken before the work starts
 
@@ -52,11 +52,12 @@ The plan front-loads these four results. Nothing from week 3 starts before all f
 
 ## Week 2 (07.12-13.12): data, queries, function - about 14 h
 
-**Task M5: Seed (D3.2, second half) - TODO (4 h)**
+**Task M5: Seed (D3.2, second half) - DONE 30.11.2026 (4 h)**
 - Extend the seed generator so it also writes `db/mongo/seed.js` from `db/seed/seed_data.yaml`: nested documents built from the child rows, the same UUIDs, dates in UTC.
 - **Done when:** the seed loads into the empty database with no validation error, and a count table shows for every Oracle table that its rows equal the documents or array elements of its collection (917 in total).
+- **Result:** the seed generator (outside the repository) has a MongoDB writer next to the Oracle one and writes `db/mongo/seed.js` from the same expanded rows, so `db/oracle/seed.sql` and `db/postgres/seed.sql` are unchanged byte for byte. Every value carries an explicit BSON type (`NumberInt`, `Double`, `ISODate`, `UUID`), because mongosh would otherwise store whole numbers as doubles and the validators would reject them. The stored copies are filled by the generator: `inci_name` in products, product name and brand in routine steps, `user_id` in photos and tokens, `family_created_at`, `photo_ids`, `progress_photo_id`, and `safety_score` + `flag_summary` with the rule of `v_product_safety` (Oracle rounding, halves away from zero). The generator refuses a token family without a token, since families exist only inside token documents. `seed.js` empties the 13 collections, inserts 227 documents and prints the count table: all 27 Oracle tables match, 917 of 917 rows, no validation error on the first load. On the loaded data the four views return the Oracle row counts (8, 32, 7, 15) and the stored safety scores and band counts equal the view for all 15 products. `REMINDER.reminder_id` is not kept: inside `users.reminders` the period is the key (one reminder per period).
 
-**Task M6: First 10 queries (D3.3, first half) - TODO (6 h)**
+**Task M6: First 10 queries (D3.3, first half) - DONE 30.11.2026 (6 h)**
 - `db/mongo/queries.js`, numbered like `db/oracle/queries.sql`, with the Oracle statement and expected count above each query. The 10 below are chosen so each uses a different MongoDB construct:
 
 | No. | Question | MongoDB construct | Expected |
@@ -74,13 +75,15 @@ The plan front-loads these four results. Nothing from week 3 starts before all f
 
 - The reference date stays 01.11.2026, as in Oracle, so the counts do not drift.
 - **Done when:** the 10 counts match the table and no result is empty.
+- **Result:** `db/mongo/queries.js`: each query carries the Romanian statement and expected count of its Oracle twin, prints its rows and OK or DIFERIT, and the script ends with `QUERIES OK 10/10` (exit code 1 otherwise). All 10 counts match, no result is empty; for Q01, Q11, Q25 and Q33 the values and row order were also compared with Oracle and are identical. Constructs: `$group` + `$sort` (DISTINCT), `$regex` with `i` + `$ifNull` (LIKE, NVL), range + `$in` (BETWEEN, IN), `{field: null}` (IS NULL), `$lookup` with a pipeline + `$unwind` + `$filter` on embedded options (four-table join with a MIN subquery), `$lookup` + `$size` (LEFT JOIN + COUNT), `$lookup` + empty array (RIGHT JOIN + IS NULL), `$lookup` + `$elemMatch` (IN subquery), `$unwind` + `$group` + `$match` (GROUP BY + HAVING), `$setWindowFields` with `$documentNumber` and `$dateSubtract` (ROW_NUMBER, gaps and islands). Fixed on the way: the runner crashed on the Windows console when printing Romanian text; it now writes UTF-8.
 
-**Task M7: The function (counterpart of `export_user_json`) - TODO (4 h)**
+**Task M7: The function (counterpart of `export_user_json`) - DONE 30.11.2026 (4 h)**
 - `db/mongo/functions.js`: `exportUserJson(userId)` returns one document with the profile, consents, reminders, analyses (predictions, answers, photo keys), routines with steps and log days with products, without password or token hashes, as the Oracle function does.
 - Input checked first: a missing or malformed `userId` throws an error with a clear message, like `RAISE_APPLICATION_ERROR` in Oracle.
 - **Done when:** for two seed users (one with all data, one with none), the output has the same keys and values as `export_user_json` in Oracle after both are normalized (key order, dates as ISO text).
+- **Result:** `db/mongo/functions.js`: `exportUserJson(userId)` accepts a UUID string or a `UUID("...")` value, checks it first and throws a clear error for a missing, malformed or non-text value and for an unknown user (the message matches Oracle's ORA-20008). Its work is one aggregation on `users` with `$lookup` into consents, analyses (with questions and photos), routines and log days (with products and photos); it leaves out the password hash, the token hashes and the account status, as Oracle does; moments are ISO text in UTC, days `YYYY-MM-DD`, keys text through `$convert` with `format: "uuid"`. A comparison script outside the repository calls both functions: all 7 seed users give the same keys, key order and values as Oracle (ignoring `exported_at`), including the user with all data (4 consents, 2 reminders, 3 analyses, 2 routines, 18 log days) and the one with none. Detail: `$project` must use `"$field"` expressions to keep Oracle's key order, because `field: 1` keeps the order of the input document.
 
-**Checkpoint, Sunday 13.12:** the runner builds everything from an empty database (`setup`, `seed`, `functions`, `queries`) with one command, and the four boxes at the top are ticked. If something is missing, week 3 finishes it first.
+**Checkpoint, Sunday 13.12 (reached 30.11.2026: the runner builds everything from a dropped database with `all`, and setup, validator samples, seed 917/917, function and queries 10/10 pass):** the runner builds everything from an empty database (`setup`, `seed`, `functions`, `queries`) with one command, and the four boxes at the top are ticked. If something is missing, week 3 finishes it first.
 
 ## Week 3 (14.12-20.12): complete and verify - about 12 h
 

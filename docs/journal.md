@@ -2,6 +2,16 @@
 
 Running log of decisions and why. Newest first.
 
+## 2026-11-30: MongoDB seed, first 10 queries and the export function (Tasks M5, M6, M7)
+
+- **Seed (M5):** the seed generator now also writes `db/mongo/seed.js` from the same rows as the Oracle seed, so both databases hold identical data with the same keys. Child rows become arrays or fields of their parent document; values carry explicit BSON types (`NumberInt`, `Double`, `ISODate`, `UUID`), because mongosh would store whole numbers as doubles and the validators would reject them. The copied values (ingredient names in products, product names in routine steps, safety score) are filled by the generator with the same rule as the Oracle view. First load: no validation error, 917 of 917 rows in 227 documents, every one of the 27 tables matching. The four views return the Oracle row counts, and the stored safety scores equal the view for all 15 products.
+- **Queries (M6):** `db/mongo/queries.js` has Q01, Q02, Q03, Q04, Q07, Q11, Q12, Q17, Q25 and Q33, each with the Oracle statement and expected count; 10 of 10 match, no empty result, and for four of them the values and order were compared with Oracle as well. Each query uses a different construct, from `$regex` to `$setWindowFields`; the SQL-to-MongoDB comparison table is in the plan.
+- **Function (M7):** `exportUserJson(userId)` in `db/mongo/functions.js`, the counterpart of the PL/SQL `export_user_json` (data portability, Art. 20 GDPR). It checks its input first and then runs one aggregation on the server; the shell function only passes the parameter, because Atlas Free runs no server-side JavaScript. For all 7 test users its output has the same keys, key order and values as Oracle; bad inputs and an unknown user raise clear errors.
+- **Checkpoint:** the minimum of 13.12 is reached two weeks early: one runner command builds everything from a dropped database (setup, validator samples, seed, function, queries) and passes.
+- **Bug fixed:** the runner crashed on the Windows console when printing Romanian text; it now writes UTF-8.
+- **Thesis:** sentences on the seed, the queries and the function added to the MongoDB paragraph in 4.1.
+- **Next:** week 3: M8 (8 more queries), M9 (data changes, transactions, `eraseUser`), M10 (index use and full checker).
+
 ## 2026-11-28: Validators and setup script for MongoDB (Tasks M3, M4)
 
 - **Validators:** one `$jsonSchema` file per collection in `db/mongo/schema/` (13 files): required fields, value sets, ranges, patterns, maximum array sizes and no unknown fields, with a description on each rule that MongoDB shows in the error. 49 of the 52 Oracle CHECKs on these tables have a rule; `d_utc_ts` needs none (a BSON date is always UTC). The two photo kinds are told apart by `oneOf`. Each collection accepted a valid sample and rejected every invalid one with error 121 (44 invalid samples in all).
