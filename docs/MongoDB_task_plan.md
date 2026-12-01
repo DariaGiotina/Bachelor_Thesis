@@ -87,9 +87,31 @@ The plan front-loads these four results. Nothing from week 3 starts before all f
 
 ## Week 3 (14.12-20.12): complete and verify - about 12 h
 
-**Task M8: Remaining queries (D3.3, second half) - TODO (4 h)**
+**Task M8: Remaining queries (D3.3, second half) - DONE 01.12.2026 (4 h)**
 - At least 8 more, so the script covers the other constructs: Q14 (`$unionWith`, UNION), Q16 (MINUS), Q21 (`>= ALL`, maximum then match), Q26 (`$dateToString` + `$group`), Q30 (`$bucket` or `$switch`, the CASE bands), Q31 (relational division with `$setIsSubset`), Q32 (latest analysis per user, `$top`), Q34 (top 5 by safety score, `$sort` + `$limit`). More from Q01-Q37 only if time remains.
 - **Deliverable:** comparison table for the thesis: query number, SQL construct, MongoDB construct.
+- **Result:** the 8 queries are added to `db/mongo/queries.js`, each in the section of its Oracle twin; the runner prints `QUERIES OK 18/18`. A comparison script outside the repository runs the SQL of each number from `db/oracle/queries.sql` and the MongoDB query and compares the rows in order, column by column (dates as UTC text, numbers to 4 decimals, keys as UUID text): all 18 give the same values as Oracle, including the six M6 queries that had only been checked by count. Comparison table:
+
+| No. | SQL construct | MongoDB construct |
+|---|---|---|
+| Q01 | `SELECT DISTINCT` + `ORDER BY` | `$group` on the brand + `$sort` |
+| Q02 | `LOWER(...) LIKE`, `NVL` | `$regex` with option `i`, `$ifNull` |
+| Q03 | `BETWEEN`, `IN`, `ORDER BY ... DESC` | `find` with `$gte` / `$lte`, `$in`, `sort` |
+| Q04 | `IS NULL` | `{field: null}` (missing or null) |
+| Q07 | four-table join + scalar subquery `MIN` | `$lookup` with a pipeline (`$sort` + `$limit`), `$unwind`, `$filter` on embedded options |
+| Q11 | `LEFT JOIN` + `COUNT` + `GROUP BY` | `$lookup` (keeps empty lists) + `$size` |
+| Q12 | `RIGHT JOIN` + `IS NULL` | `$lookup` + `$match` on an empty array |
+| Q14 | `UNION` | `$unionWith` + `$group` (removes duplicates) |
+| Q16 | `MINUS` | `$addToSet` + `$setDifference` |
+| Q17 | `IN` with a subquery | `$lookup` + `$elemMatch` |
+| Q21 | `>= ALL` (subquery) | maximum from an uncorrelated `$lookup`, then `$match` with `$expr` |
+| Q25 | `GROUP BY` + `HAVING` | `$unwind` + `$group` + `$match` after the group |
+| Q26 | `TO_CHAR(date, 'YYYY-MM')` + `GROUP BY` | `$dateToString` (UTC) + `$group` on two keys |
+| Q30 | `CASE` in `GROUP BY` | `$switch` + `$group` |
+| Q31 | relational division (`NOT EXISTS` ... `MINUS`) | `$setIsSubset` of the routine's products in the ticked products |
+| Q32 | `WITH` + `ROW_NUMBER() ... = 1` over a view | `$group` with `$top` over the view `v_analysis_result` |
+| Q33 | `ROW_NUMBER() OVER (PARTITION BY ...)`, gaps and islands | `$setWindowFields` with `$documentNumber` + `$dateSubtract` |
+| Q34 | `FETCH FIRST 5 ROWS ONLY` over a view, `LISTAGG` | `$sort` + `$limit` over `v_product_safety`, `$reduce` joins the flags |
 
 **Task M9: Data changes, transactions and a second function - TODO (4 h)**
 - `db/mongo/dml.js`, the counterpart of `db/oracle/dml.sql`, on a temporary user erased at the end: `insertOne`, `insertMany`, updates with `$set`, `$inc`, `$push` (`$each`, `$slice`), `$pull`, `$addToSet`, the positional operator and `arrayFilters`, an upsert for the daily log (the `MERGE` of Oracle), `deleteMany`.

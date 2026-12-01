@@ -2,6 +2,14 @@
 
 Running log of decisions and why. Newest first.
 
+## 2026-12-01: Eight more MongoDB queries, all checked value by value against Oracle (Task M8)
+
+- **Done:** Q14 (UNION), Q16 (MINUS), Q21 (`>= ALL`), Q26 (month and status), Q30 (CASE bands), Q31 (relational division), Q32 (latest analysis per user) and Q34 (top 5 by safety score) added to `db/mongo/queries.js`, each in the section of its Oracle twin; 18 of 18 counts match.
+- **Value check:** a comparison script (outside the repository) runs the SQL of each number and the MongoDB query and compares the rows in order, column by column. All 18 queries return the same values as Oracle, including the six from M6 that had been compared only by count until now.
+- **Choices:** UNION becomes `$unionWith` followed by a `$group` that removes duplicates; MINUS a set difference of two key sets; `>= ALL` the maximum computed once, then a comparison; relational division `$setIsSubset` (every product of the current morning routine is among the products ticked that morning). Q34 joins the flag list into text with `$reduce`, so it reads like Oracle's `LISTAGG`.
+- **Thesis:** the MongoDB paragraph in 4.1 now speaks of 18 queries, with the main construct pairs.
+- **Next:** M9 (data changes, transactions, `eraseUser`), M10 (index use, full checker).
+
 ## 2026-11-30: MongoDB seed, first 10 queries and the export function (Tasks M5, M6, M7)
 
 - **Seed (M5):** the seed generator now also writes `db/mongo/seed.js` from the same rows as the Oracle seed, so both databases hold identical data with the same keys. Child rows become arrays or fields of their parent document; values carry explicit BSON types (`NumberInt`, `Double`, `ISODate`, `UUID`), because mongosh would store whole numbers as doubles and the validators would reject them. The copied values (ingredient names in products, product names in routine steps, safety score) are filled by the generator with the same rule as the Oracle view. First load: no validation error, 917 of 917 rows in 227 documents, every one of the 27 tables matching. The four views return the Oracle row counts, and the stored safety scores equal the view for all 15 products.
