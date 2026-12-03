@@ -2,6 +2,12 @@
 
 Running log of decisions and why. Newest first.
 
+## 2026-12-03: Normalization document corrected (v1.3)
+
+- **What was wrong:** two paragraphs still said the relational reference is PostgreSQL: the note on the disjoint, total specialization of PHOTO ("two triggers") and the closing paragraph of section 5. The reference implementation has been Oracle since 2026-11-21, and the specialization is enforced by four triggers plus two SQL assertions checked at `COMMIT`.
+- **Also fixed:** the closing paragraph said embedded data "is not copied into other documents". Six values are copied on purpose in the MongoDB model (`user_id` in photos and tokens, `inci_name` in products, product name and brand in routine steps, `safety_score` and `flag_summary`, photo references); the paragraph now points to the table of copies in `db/data_dictionary.md`.
+- **Result:** `docs/Normalizare_bazei_de_date_Giotina.docx` and `.pdf` at version 1.3 (14 pages). Dependencies and normal forms are unchanged: all 27 tables stay in BCNF.
+
 ## 2026-12-03: MongoDB data changes, transactions and account erasure (Task M9)
 
 - **Data changes:** `db/mongo/dml.js` mirrors the Oracle `dml.sql` on the same temporary user: single and bulk inserts, `$push` with `$each` and `$slice`, `$merge` as the counterpart of `INSERT ... SELECT`, updates with a pipeline, `arrayFilters` and the positional operator, `$inc`, an upsert for the daily log (Oracle's `MERGE`), `$addToSet`, `$pull` and `deleteMany`.
