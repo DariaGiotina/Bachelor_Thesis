@@ -17,18 +17,18 @@ Every `CHECK` of `db/oracle/skincare.sql` has either a rule in `db/mongo/schema/
 | One reminder per period in `users.reminders` | `uq_reminder_user_period` | backend; the AM and PM window of each reminder is a validator rule |
 | `expires_at > created_at`; `used_at` between `created_at` and `expires_at` (one-time tokens) | `ck_one_time_token_expiry`, `ck_one_time_token_used` | backend (token issue and use) |
 | `withdrawn_at >= granted_at` | `ck_consent_withdrawn` | backend (consent withdrawal), `dml.js` |
-| Token hashes are unique; at most one non-revoked refresh token per family | `uq_*_token_hash`, trigger of `plsql.sql` | unique indexes (Task M4); transaction of Task M9 (`dml.js`, token rotation) |
+| Token hashes are unique; at most one non-revoked refresh token per family | `uq_*_token_hash`, trigger of `plsql.sql` | unique indexes (Task M4); one active token per family: partial unique index `uq_refresh_tokens_active_family` on `family_id` where `revoked: false` (Task M9), rotation in a transaction (`dml.js`) |
 | Refresh token `expires_at` is issue time plus 30 days | dictionary, REFRESH_TOKEN | backend (token issue) |
 | `family_created_at` and `user_id` are the same in all tokens of a family | copied values table | backend (written from the first token) |
 | Four predictions, one per category, probabilities add up to 1 within 0.001 | dictionary, PREDICTION | backend and seed generator (the validator checks 4 elements and each range) |
 | Answers: one option at most for `single` and `ordinal` questions; every `(question_id, option_value)` is an option of that question | `fk_answer_option`, dictionary, ANSWER | backend (reads `questions`), `dml.js` |
 | `predictions`, `answers`, `zone_assessments` have no repeated `concern_code`, option or `zone_code` | primary keys of PREDICTION, ANSWER, ZONE_ASSESSMENT | backend, seed generator |
-| At most 3 photos per analysis (`photo_ids` is limited to 3, the photos themselves are not counted) | dictionary, ANALYSIS_PHOTO; `photo_api` of `plsql.sql` | function and transaction of Task M9 (`dml.js`) |
-| `photo_ids` of an analysis match the photos with that `analysis_id` | copied values table | written in one transaction with the photo (Task M9) |
+| At most 3 photos per analysis (`photo_ids` is limited to 3, the photos themselves are not counted) | dictionary, ANALYSIS_PHOTO; `photo_api` of `plsql.sql` | `addAnalysisPhoto` in `functions.js` (Task M9): the update that pushes the photo id matches only when `photo_ids.2` does not exist, in the same transaction as the photo |
+| `photo_ids` of an analysis match the photos with that `analysis_id` | copied values table | `addAnalysisPhoto` writes both in one transaction (Task M9) |
 | `captured_at` and `granted_at` not in the future | dictionary, PHOTO | backend |
 | `object_key` and `heatmap_key` are unique when present | `uq_photo_object_key`, unique heatmap | unique indexes (Task M4; `heatmap_key` with a partial filter) |
 | One progress photo per log day (`log_id` unique among PROGRESS photos) | `uq_progress_photo_log` | partial unique index on `photos.log_id` (Task M4) |
-| A progress photo needs its log day to exist | `fk_progress_photo_log`, dictionary | transaction of Task M9 (`dml.js`) |
+| A progress photo needs its log day to exist | `fk_progress_photo_log`, dictionary | `addProgressPhoto` in `functions.js` checks the log day inside its transaction (Task M9) |
 | An ANALYSIS photo points to an analysis of the same user | dictionary, ANALYSIS_PHOTO | backend |
 | Every PHOTO row has its subclass fields (total) and exactly one kind (disjoint) | assertions and triggers of `plsql.sql` | built in: the `oneOf` of `photos.json` |
 | Time-zone name exists in the IANA database | dictionary, APP_USER | backend (the validator checks only the name shape) |
@@ -43,7 +43,7 @@ Collections: `questions`, `skin_concerns`, `face_zones`, `products`, `ingredient
 | `log_date` is not after today (in the user's time zone) | dictionary, DAILY_LOG.log_date | backend (needs the clock and `users.time_zone`) |
 | One log document per user and day | `uq_daily_log_user_date` | unique index `{user_id: 1, log_date: 1}` in `setup.js`; the daily-log tick is an upsert |
 | One tick per (product, period) inside `product_uses` | `pk_product_use` | backend and `dml.js`: the update filters on `product_uses` with `$elemMatch` or uses `$addToSet`, so the same pair is never pushed twice |
-| `progress_photo_id` points to a PROGRESS photo of the same user and day | `uq_progress_photo_log`, dictionary | transaction in the backend / `dml.js` that writes the photo and the field together |
+| `progress_photo_id` points to a PROGRESS photo of the same user and day | `uq_progress_photo_log`, dictionary | `addProgressPhoto` writes the photo and the field in one transaction (Task M9) |
 | `step_no` is consecutive (1, 2, 3, ...) and not repeated inside a routine | `pk_routine_step`, dictionary ROUTINE_STEP.step_no | backend routine builder and the seed generator check (an index cannot enforce uniqueness inside an array) |
 | Steps are stored in `step_no` order | mapping "ordered by `step_no`" | backend (builder writes them sorted) |
 | `source_analysis_id` belongs to the same user as the routine | dictionary ROUTINE_SOURCE | backend / transaction that creates the routine |

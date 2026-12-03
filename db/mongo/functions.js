@@ -170,3 +170,105 @@ function exportUserJson(userId) {
   }
   return result[0];
 }
+
+// =====================================================================================
+// Funcții de scriere (Task M9): perechile pachetului photo_api și ale funcției erase_user din
+// db/oracle/plsql.sql. Fiecare scrie în mai multe documente într-o singură tranzacție (o
+// tranzacție MongoDB cere un set de replici: totul sau nimic, ca în Oracle). Erorile poartă
+// în câmpul code același număr ca în Oracle (-20001 ... -20008), ca dml.js să le poată verifica.
+// =====================================================================================
+
+// eroare cu cod, perechea lui RAISE_APPLICATION_ERROR
+function _fail(code, message) {
+  const e = new Error(message);
+  e.code = code;
+  throw e;
+}
+
+// parametru UUID: text 8-4-4-4-12 sau UUID("..."), altfel eroare
+function _toUuid(fn, value, name) {
+  if (typeof value === "string" && UUID_TEXT.test(value.trim().toLowerCase())) return UUID(value.trim().toLowerCase());
+  if (value instanceof Binary && value.sub_type === 4) return value;
+  throw new Error(fn + ": " + name + " trebuie să fie text UUID sau UUID(\"...\").");
+}
+
+// UUID -> text 8-4-4-4-12
+function _uuidText(id) {
+  const h = id.toString("hex");
+  return [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20)].join("-");
+}
+
+// rulează fn(sdb) într-o tranzacție; sdb este baza de date legată de sesiune
+function _inTransaction(fn) {
+  const session = db.getMongo().startSession();
+  try {
+    let result;
+    session.withTransaction(() => { result = fn(session.getDatabase(db.getName())); });
+    return result;
+  } finally {
+    session.endSession();
+  }
+}
+
+// O fotografie de analiză (perechea lui photo_api.add_analysis_photo): documentul din photos și
+// referința din skin_analyses.photo_ids se scriu împreună. Limita de 3 fotografii este chiar
+// condiția actualizării ("photo_ids.2" nu există = mai puțin de 3), deci două cereri simultane
+// nu o pot depăși. Întoarce identificatorul fotografiei.
+function addAnalysisPhoto(analysisId, shotType, contentType) {
+  const aid = _toUuid("addAnalysisPhoto", analysisId, "analysisId");
+  return _inTransaction((sdb) => {
+    const analysis = sdb.skin_analyses.findOne({ _id: aid }, { user_id: 1, photo_ids: 1 });
+    if (!analysis) _fail(-20001, "Analiza " + _uuidText(aid) + " nu există.");
+    const photoId = UUID();
+    const r = sdb.skin_analyses.updateOne({ _id: aid, "photo_ids.2": { $exists: false } },
+                                          { $push: { photo_ids: photoId } });
+    if (r.matchedCount === 0) _fail(-20003, "Analiza " + _uuidText(aid) + " are deja 3 fotografii.");
+    sdb.photos.insertOne({
+      _id: photoId, schema_version: 1, user_id: analysis.user_id,
+      object_key: "photos/" + _uuidText(photoId), content_type: contentType || "image/jpeg",
+      captured_at: new Date(), kind: "ANALYSIS", analysis_id: aid, shot_type: shotType, heatmap_key: null,
+    });
+    return photoId;
+  });
+}
+
+// O fotografie de progres (perechea lui photo_api.add_progress_photo): ziua din jurnal trebuie să
+// existe și să nu aibă deja o fotografie (indexul unic parțial uq_photos_log o apără și el).
+function addProgressPhoto(logId, caption, contentType) {
+  const lid = _toUuid("addProgressPhoto", logId, "logId");
+  return _inTransaction((sdb) => {
+    const log = sdb.daily_logs.findOne({ _id: lid }, { user_id: 1 });
+    if (!log) _fail(-20002, "Ziua din jurnal " + _uuidText(lid) + " nu există.");
+    const photoId = UUID();
+    sdb.photos.insertOne({
+      _id: photoId, schema_version: 1, user_id: log.user_id,
+      object_key: "photos/" + _uuidText(photoId), content_type: contentType || "image/jpeg",
+      captured_at: new Date(), kind: "PROGRESS", log_id: lid, caption: caption === undefined ? null : caption,
+    });
+    sdb.daily_logs.updateOne({ _id: lid }, { $set: { progress_photo_id: photoId } });
+    return photoId;
+  });
+}
+
+// Ștergerea contului (perechea lui erase_user, GDPR art. 17). Pasul 1 scrie marcajul
+// account_status.deletion_requested_at într-o operație separată, deja confirmată, ca un job
+// întrerupt să poată fi reluat; pasul 2 șterge într-o singură tranzacție toate documentele
+// utilizatorului din cele 8 colecții care îi aparțin. Întoarce numărul de fotografii șterse și
+// cheile lor, pe care backend-ul le folosește apoi ca să șteargă fișierele din depozitul de obiecte.
+function eraseUser(userId) {
+  const uid = _toUuid("eraseUser", userId, "userId");
+  const marked = db.users.updateOne(
+    { _id: uid },
+    [{ $set: { "account_status.deletion_requested_at": { $ifNull: ["$account_status.deletion_requested_at", "$$NOW"] } } }]);
+  if (marked.matchedCount === 0) _fail(-20008, "Utilizatorul " + _uuidText(uid) + " nu există.");
+  return _inTransaction((sdb) => {
+    const keys = sdb.photos.find({ user_id: uid }, { object_key: 1 }).toArray().map((p) => p.object_key);
+    const deleted = {};
+    for (const coll of ["photos", "consents", "one_time_tokens", "refresh_tokens", "skin_analyses",
+                        "routines", "daily_logs", "users"]) {
+      const filter = coll === "users" ? { _id: uid } : { user_id: uid };
+      deleted[coll] = sdb.getCollection(coll).deleteMany(filter).deletedCount;
+    }
+    return { photos: deleted.photos, object_keys: keys, deleted };
+  });
+}

@@ -2,6 +2,17 @@
 
 Running log of decisions and why. Newest first.
 
+## 2026-12-03: MongoDB data changes, transactions and account erasure (Task M9)
+
+- **Data changes:** `db/mongo/dml.js` mirrors the Oracle `dml.sql` on the same temporary user: single and bulk inserts, `$push` with `$each` and `$slice`, `$merge` as the counterpart of `INSERT ... SELECT`, updates with a pipeline, `arrayFilters` and the positional operator, `$inc`, an upsert for the daily log (Oracle's `MERGE`), `$addToSet`, `$pull` and `deleteMany`.
+- **Expected failures (8, all shown):** duplicate e-mail, second log on the same day, probability 1.2, a photo of the wrong kind, a photo whose kind changes, a fourth photo on one analysis, a progress photo without its log day, and a second active refresh token in one family.
+- **Integrity without triggers:** Oracle keeps "one active token per family" with a compound trigger; MongoDB now keeps it with a partial unique index (unique on `family_id`, but only among tokens that are not revoked). The photo rules are kept by `addAnalysisPhoto` and `addProgressPhoto`, which write the photo and its reference in one transaction; the limit of 3 photos is the condition of the update itself, so it holds even for parallel requests.
+- **Transactions:** token rotation, revoking a whole family when a revoked token is reused, and an aborted transaction that leaves nothing behind (MongoDB has no savepoints, only whole-transaction rollback).
+- **Erasure (GDPR Art. 17):** `eraseUser` writes the deletion marker first, so an interrupted job can resume, then deletes every document of the user in one transaction and returns the photo keys for the object store. After it, no document of the temporary user is left and the shared data is unchanged.
+- **Check:** the whole chain ran twice in a row from a dropped database; the 18 queries and the export still match Oracle.
+- **Bug fixed:** Docker Desktop does not start with Windows on this machine and stopped three times; the runner now starts it and waits for the engine.
+- **Next:** M10 (index use with `explain`, full checker with Oracle parity).
+
 ## 2026-12-01: Eight more MongoDB queries, all checked value by value against Oracle (Task M8)
 
 - **Done:** Q14 (UNION), Q16 (MINUS), Q21 (`>= ALL`), Q26 (month and status), Q30 (CASE bands), Q31 (relational division), Q32 (latest analysis per user) and Q34 (top 5 by safety score) added to `db/mongo/queries.js`, each in the section of its Oracle twin; 18 of 18 counts match.

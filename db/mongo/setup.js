@@ -56,6 +56,9 @@ const INDEXES = [
   ["refresh_tokens", { token_hash: 1 }, { name: "uq_refresh_tokens_hash", unique: true }],
   ["refresh_tokens", { family_id: 1 }, { name: "ix_refresh_tokens_family" }],
   ["refresh_tokens", { user_id: 1 }, { name: "ix_refresh_tokens_user" }],
+  // cel mult o cheie activă (nerevocată) pe familie: perechea declanșatorului compus din Oracle;
+  // indexul unic cuprinde doar documentele cu revoked = false (index parțial)
+  ["refresh_tokens", { family_id: 1 }, { name: "uq_refresh_tokens_active_family", unique: true, partialFilterExpression: { revoked: false } }],
 
   // verificarea consimțământului înainte de încărcarea unei fotografii
   ["consents", { user_id: 1, consent_type: 1 }, { name: "ix_consents_user_type" }],
