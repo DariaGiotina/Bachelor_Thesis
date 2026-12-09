@@ -7,8 +7,60 @@ The app stores its data in MongoDB (Atlas, EU region). The same design, schema v
 | `data_dictionary.md` | Every table and column: PostgreSQL, Oracle and BSON types, ranges, defaults, origin, GDPR class, value sets, derived values, retention |
 | `data_sources.md` | Sources and licences of the reference data (Open Beauty Facts, CosIng) |
 | `seed/seed_data.yaml` | Single source of the seed data (fictitious users, `example.com` addresses, no real photos) |
+| `mongo/` | MongoDB implementation, the physical model of the app (run order below) |
 | `oracle/` | Oracle reference implementation (run order below) |
 | `postgres/seed.sql` | The same seed rows in PostgreSQL syntax (the first relational target, kept for comparison) |
+
+## MongoDB implementation
+
+**Version:** MongoDB 8.0.38 (official image `mongo:8.0`), shell `mongosh`. Locally the server runs as a one-member replica set `rs0`, because multi-document transactions need a replica set; Atlas clusters are replica sets already. Database `skincare`: 13 collections, each with a `$jsonSchema` validator, 21 indexes and 4 views. The UUID keys are the same values as in Oracle, stored as BSON binary subtype 4.
+
+| Path | Content |
+|---|---|
+| `mongo/schema/<collection>.json` | the 13 validators (`$jsonSchema`) |
+| `mongo/schema/not_in_validators.md` | every rule a validator cannot express and the place that enforces it |
+| `mongo/setup.js` | creates the collections with their validators (or updates them with `collMod`), the indexes and the views; can be run again |
+| `mongo/validator_samples.js` | four invalid documents, each refused with error 121 |
+| `mongo/seed.js` | the 917 seed rows of `seed/seed_data.yaml` as 227 documents, with a count per Oracle table at the end |
+| `mongo/functions.js` | `exportUserJson`, `addAnalysisPhoto`, `addProgressPhoto`, `eraseUser` (counterparts of the Oracle PL/SQL) |
+| `mongo/queries.js` | 18 queries mirroring Oracle queries with the same numbers, each with its expected count |
+| `mongo/dml.js` | inserts, updates, upserts, deletes, 9 writes that must fail, transactions; works on a temporary user that it erases at the end |
+| `mongo/explain.js` | `explain("executionStats")` for 5 lookups: each must use its index and examine no more keys than it returns |
+
+**Starting the container:**
+
+```
+docker run -d --name skincare-mongo -p 127.0.0.1:27017:27017 \
+  -v skincare-mongo-data:/data/db -v <repo>/db:/opt/skincare:ro \
+  mongo:8.0 mongod --replSet rs0 --bind_ip_all
+docker exec skincare-mongo mongosh --quiet --eval \
+  "rs.initiate({_id: 'rs0', members: [{_id: 0, host: 'localhost:27017'}]})"
+```
+
+The replica set is initiated once; its configuration is kept in the volume. The port is published on 127.0.0.1 only, since this local server has no authentication and holds only fictitious data.
+
+**Run order** (each script from `/opt/skincare/mongo`, so that `load()` finds its neighbours):
+
+| Step | Script | Content |
+|---|---|---|
+| 1 | `setup.js` | collections, validators, indexes, views; `var withTtl = false` before it skips the TTL index on token expiry, otherwise the expired seed tokens would be deleted |
+| 2 | `seed.js` | empties each collection and inserts its seed documents (the validators check every one), prints `SEED OK`; can be run again |
+| 3 | `functions.js` | defines the four functions in the shell session; load it before steps 4 and 5 |
+| 4 | `queries.js` | 18 queries, prints `QUERIES OK 18/18` |
+| 5 | `dml.js` | data changes and expected failures, prints `DML OK`; the seed data is unchanged afterwards |
+
+Example: `docker exec -w /opt/skincare/mongo skincare-mongo mongosh --quiet mongodb://localhost:27017/skincare --eval "var withTtl = false; load('setup.js')"`, then `load('seed.js')`, and `load('functions.js'); load('queries.js')`, `load('functions.js'); load('dml.js')` the same way.
+
+**Rules a validator cannot express** (a validator checks one document at a time against fixed values; the full list of 44 rules is in `mongo/schema/not_in_validators.md`):
+
+- *Uniqueness* (e-mail, token hashes, one daily log per user and day, one progress photo per log day, barcode when present, one active refresh token per session): unique and partial unique indexes in `setup.js`.
+- *References between documents* (MongoDB has no foreign keys) and values copied from another document: the backend, and the transactions in `functions.js`, which write a photo and its reference together.
+- *Specialization of photos* (each photo is either an analysis photo or a progress photo, and the kind never changes): the validator's `oneOf` checks the fields of each kind; `addAnalysisPhoto` and `addProgressPhoto` check that the analysis or log day exists.
+- *At most 3 photos per analysis*: the update that adds the photo id matches only while the analysis has fewer than 3, in the same transaction as the photo, so two parallel requests cannot exceed it.
+- *Deleting an account*: `eraseUser` writes the deletion marker first, so an interrupted deletion can be resumed, then deletes the user's documents in 8 collections in one transaction and returns the photo object keys for the object store.
+- *Rules that compare two fields or use the clock* (minimum age, `expires_at > created_at`, probabilities adding up to 1, answer options of the question): the backend and the seed generator.
+
+**Error codes** thrown by `functions.js`, the same numbers as in Oracle: -20001 analysis not found, -20002 log day not found, -20003 more than 3 photos per analysis, -20008 user not found.
 
 ## Oracle reference implementation
 

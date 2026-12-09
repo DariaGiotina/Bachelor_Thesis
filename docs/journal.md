@@ -2,6 +2,15 @@
 
 Running log of decisions and why. Newest first.
 
+## 2026-12-09: MongoDB index use, full check against Oracle and README (Tasks M10, M11)
+
+- **Index use:** `db/mongo/explain.js` asks the server for its execution plan (`explain("executionStats")`) for five frequent lookups: user by e-mail, refresh token by hash, the 20 latest analyses of a user, product by barcode and a month of daily logs. All five read through their index (`IXSCAN`), none scans the collection, the analyses come out already sorted by the index, and no lookup examines more keys than it returns.
+- **Bug found and fixed:** the barcode lookup scanned the whole collection. The barcode index is partial (only products that have a barcode), and MongoDB uses a partial index only when the query itself implies the index filter; an equality on the barcode does not imply `$type: "string"`, but it does imply `$gt: ""`. The filter was changed, `setup.js` now replaces an index whose options changed, and `dml.js` checks that a duplicate barcode is refused while several products without a barcode are allowed (9 expected failures now).
+- **Full check:** a checker outside the repository drops the database, runs the whole chain and checks the rows of every Oracle table (917 of 917), that each MongoDB query expects the same count as its Oracle twin, and, with Oracle running, the 4 views, the values of all 18 queries and the export of all 7 users. It passed twice in a row.
+- **README:** `db/README.md` now documents the MongoDB side: version, files, how to start the container, run order and where each rule a validator cannot express is enforced.
+- **Thesis:** one sentence on the execution plans and the full check added to the MongoDB paragraph of 4.1.
+- **Next:** M12 (thesis section 4.3 on the physical MongoDB model), M13 (closing the month).
+
 ## 2026-12-03: Normalization document corrected (v1.3)
 
 - **What was wrong:** two paragraphs still said the relational reference is PostgreSQL: the note on the disjoint, total specialization of PHOTO ("two triggers") and the closing paragraph of section 5. The reference implementation has been Oracle since 2026-11-21, and the specialization is enforced by four triggers plus two SQL assertions checked at `COMMIT`.

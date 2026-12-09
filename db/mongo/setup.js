@@ -78,8 +78,11 @@ const INDEXES = [
   ["skin_concerns", { name: 1 }, { name: "uq_skin_concerns_name", unique: true }],
   ["face_zones", { zone_name: 1 }, { name: "uq_face_zones_name", unique: true }],
 
-  // scanare cod de bare: unic doar când codul există (mai multe produse pot să nu aibă cod)
-  ["products", { barcode: 1 }, { name: "uq_products_barcode", unique: true, partialFilterExpression: { barcode: { $type: "string" } } }],
+  // scanare cod de bare: unic doar când codul există (mai multe produse pot să nu aibă cod).
+  // Filtrul este { $gt: "" } și nu { $type: "string" }: planificatorul folosește un index parțial
+  // doar dacă vede că filtrul cererii îl include, iar o egalitate cu un cod (text nevid) include
+  // condiția $gt: "", dar nu și $type (verificat cu explain.js, Task M10)
+  ["products", { barcode: 1 }, { name: "uq_products_barcode", unique: true, partialFilterExpression: { barcode: { $gt: "" } } }],
   // căutare text în nume și marcă
   ["products", { name: "text", brand: "text" }, { name: "ix_products_text" }],
 
@@ -102,7 +105,16 @@ if (ttl) {
 }
 
 for (const [coll, key, options] of INDEXES) {
-  d.getCollection(coll).createIndex(key, options);
+  try {
+    d.getCollection(coll).createIndex(key, options);
+  } catch (e) {
+    // același nume, altă definiție (IndexOptionsConflict 85, IndexKeySpecsConflict 86): indexul
+    // vechi se șterge și se creează din nou, ca o rulare repetată să aplice definiția nouă
+    if (e.code !== 85 && e.code !== 86) throw e;
+    d.getCollection(coll).dropIndex(options.name);
+    d.getCollection(coll).createIndex(key, options);
+    print("index replaced:     " + options.name);
+  }
 }
 print("indexes ensured: " + INDEXES.length);
 

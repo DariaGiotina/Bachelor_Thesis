@@ -231,6 +231,16 @@ expectError("5.8", () => addProgressPhoto(UUID("0d000000-0000-4000-8000-00000000
 expectError("5.9", () => db.photos.updateOne({ user_id: demoUser, kind: "ANALYSIS" }, { $set: { kind: "PROGRESS" } }),
             validation);
 
+// 5.10 Cod de bare duplicat: E11000 pe indexul unic parțial uq_products_barcode. Un al doilea
+//      produs fără cod de bare este acceptat (indexul cuprinde doar codurile existente) și se
+//      șterge imediat
+const withBarcode = db.products.findOne({ barcode: "3401575645851" });
+expectError("5.10", () => db.products.insertOne({ ...withBarcode, _id: UUID() }), duplicateKey);
+const noBarcode = { ...db.products.findOne({ barcode: null }), _id: UUID(), name: "Test fără cod de bare" };
+db.products.insertOne(noBarcode);
+print("5.10 al doilea produs fără cod de bare: acceptat (" + db.products.countDocuments({ barcode: null }) + " produse fără cod)");
+db.products.deleteOne({ _id: noBarcode._id });
+
 // =====================================================================================
 // 6. Tranzacții
 // =====================================================================================
