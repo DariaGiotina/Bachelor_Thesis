@@ -139,11 +139,12 @@ Oracle replaces PostgreSQL as the relational reference implementation. Phase D1 
 
 **Scheduled 2026-11-28:** D2.1-D2.3, D3.1 (local part), D3.2 and D3.3 run from 30.11 to 27.12.2026 as Tasks M1-M13 of `docs/MongoDB_task_plan.md`, which also fixes where the MongoDB function lives. The task texts below stay as the full requirements.
 
-**Task D2.1: Workload and access patterns - TODO (4 h)**
+**Task D2.1: Workload and access patterns - DONE 28.11.2026**
 - From the Figma screens and the planned endpoints: every read and write operation (login by e-mail, refresh by token hash, create analysis, paginated history, analysis detail, barcode lookup, product text search, ingredient detail, today's routine, tick a product in the daily log, calendar month, progress-photo timeline, consent check before a photo upload, data export, account deletion) with frequency, read/write ratio and the entities read together.
 - Follows the MongoDB modelling method: workload first, then relationships, then patterns ([data modeling](https://www.mongodb.com/docs/manual/data-modeling/)).
+- **Result (Task M2):** section *MongoDB mapping* of `db/data_dictionary.md`: 17 operations with read/write type, frequency, the entities read together, the collections and the index that serves each; reads outnumber writes about 10 to 1.
 
-**Task D2.2: Collections, embedding vs references, patterns - TODO (6 h)**
+**Task D2.2: Collections, embedding vs references, patterns - DONE 28.11.2026**
 - **Mapping of the 26 tables to about 11 collections**, one rule per row ([best practices: embed or reference](https://www.mongodb.com/docs/manual/data-modeling/best-practices/)):
   - `users` = APP_USER + `skin_profile` subdocument (the composite attribute of the EER comes back) + `reminders` array (at most two, one per period);
   - `consents` separate (append-only proof of consent, written at different times);
@@ -159,29 +160,34 @@ Oracle replaces PostgreSQL as the relational reference implementation. Phase D1 
 - **Cross-cutting choices:** `_id` = UUID (BSON binary subtype 4, `uuidRepresentation="standard"`), the same values as the relational keys; natural keys as `_id` for reference data (`concern_code`, `zone_code`, `field_key`); `schema_version` in every document ([schema versioning](https://www.mongodb.com/docs/manual/data-modeling/design-patterns/data-versioning/)); dates in UTC; size check of the largest document (every array bounded, far below the 16 MB limit; [anti-patterns](https://www.mongodb.com/docs/manual/data-modeling/design-antipatterns/)).
 - **Encryption decision:** Queryable Encryption works only on new collections, cannot encrypt fields inside arrays of documents automatically and does not support unique indexes on encrypted fields ([limitations](https://www.mongodb.com/docs/manual/core/queryable-encryption/reference/limitations/)); answers and predictions are arrays of documents, so the MVP relies on Atlas encryption at rest and TLS, and field-level encryption goes to future work.
 - **Deliverable:** fourth page "Document model" in `skincare_eer.drawio` (from `build_er_diagram.py`); mapping table for the thesis.
+- **Result (Task M2):** 27 tables mapped to 13 collections, each with its embed-or-reference rule and the upper bound of every array (table in `db/data_dictionary.md`, shortened as Table 4.2 of the thesis); the six copied values with their consistency rule; `schema_version` in every document, UUID keys equal to Oracle. The fourth diagram page is still open (optional, see `docs/MongoDB_task_plan.md`).
 
-**Task D2.3: Validation rules and index plan - TODO (5 h)**
+**Task D2.3: Validation rules and index plan - DONE 28.11.2026**
 - **Validators:** one `$jsonSchema` per collection in `db/mongo/schema/<collection>.json`, the single source used by mongosh and by the backend. Draft 4 subset only: `bsonType`, `required`, `enum`, `minimum` / `maximum`, `pattern`, `minItems` / `maxItems`, `additionalProperties: false` at the top level (with `_id` listed), `oneOf` for the two photo kinds; no `$ref`, `default`, `format`, `definitions` or `integer` (use `int` / `long`) ([$jsonSchema](https://www.mongodb.com/docs/manual/reference/operator/query/jsonschema/)); a `description` on each rule, shown in the error since 5.1. `validationLevel: "strict"`, `validationAction: "error"`.
 - **Indexes, each with the query it serves (equality, sort, range order):** unique e-mail (stored lower-case); unique `token_hash`, `family_id`, TTL on `expires_at` with `expireAfterSeconds: 0` (single-field only, deleted within about 60 s, [TTL](https://www.mongodb.com/docs/manual/core/index-ttl/)); `skin_analyses {user_id: 1, created_at: -1}`; unique barcode with `partialFilterExpression: {barcode: {$type: "string"}}`, so many products may have no barcode ([partial indexes](https://www.mongodb.com/docs/manual/core/index-partial/)); text index on product name and brand (Atlas Search optional, 3 indexes on Free); unique `inci_name`; `routines {user_id: 1, period: 1}`; unique `daily_logs {user_id: 1, log_date: 1}`; `photos {user_id: 1, kind: 1}` and unique `object_key`; unique `questions.field_key`.
+- **Result (Tasks M3, M4, M9, M10):** 13 validators in `db/mongo/schema/`, the 44 rules a validator cannot express listed with their place in `not_in_validators.md`; 21 named indexes in `db/mongo/setup.js`, including the partial unique index for one active refresh token per family. The barcode index filter became `{barcode: {$gt: ""}}` instead of `$type: "string"`, because the planner uses a partial index only when the query implies its filter, and an equality does not imply `$type` (found with `explain`, Task M10).
 
 ## Phase D3: MongoDB implementation
 
-**Task D3.1: Environments - TODO (3 h)**
+**Task D3.1: Environments - local part DONE 28.11.2026, Atlas part TODO**
 - **Atlas:** Free cluster in an EU region (check in the Atlas UI which EU regions offer Free; prefer Frankfurt, Ireland or Belgium); database user `skincare_app` with `readWrite` on database `skincare` only and a separate admin user for setup; IP access list; TLS; connection string in `api/.env` (git-ignored) with `api/.env.example` committed.
 - **Local:** Docker `mongo:8.0` started as a single-member replica set (`--replSet rs0` + `rs.initiate()`; transactions need a replica set, checked by a test), mongosh and Compass; same version as Atlas Free, so nothing passes locally that fails on Atlas.
+- **Result (Task M1):** local `mongo:8.0` (8.0.38) container `skincare-mongo` as one-member replica set `rs0`, a test transaction commits and an aborted one leaves nothing; started and checked by a runner outside the repository. The Atlas cluster is still to be created.
 
-**Task D3.2: Database setup scripts - TODO (5 h)**
+**Task D3.2: Database setup scripts - DONE 30.11.2026**
 - `db/mongo/setup.js` (mongosh, idempotent): create each collection with its validator (`collMod` when it already exists), create the indexes, create the views that mirror the SQL views (`db.createView` with an aggregation pipeline).
 - `db/mongo/seed.js` (generated by D0.3): `insertMany` of the shared seed data.
 - **Done when:** both scripts run twice, on an empty and on an existing database, without errors; Compass shows validators and indexes; invalid sample documents are rejected with `schemaRulesNotSatisfied` details.
+- **Result (Tasks M4, M5):** `setup.js` (13 collections, 21 indexes, 4 views; replaces an index whose options changed) and `seed.js` (917 rows as 227 documents, count per Oracle table) both run twice without errors; `validator_samples.js` shows four invalid documents refused with error 121.
 
-**Task D3.3: CRUD, queries and aggregations - TODO (8 h)**
+**Task D3.3: CRUD, queries and aggregations - DONE 09.12.2026**
 - `db/mongo/queries.js` with the same numbering as the SQL queries of D1.4.
 - `find` with filter, projection, sort, limit and skip; comparison and logical operators, `$in` / `$nin`, `$regex`, `$exists`, `$elemMatch` and array queries; updates with `$set`, `$unset`, `$inc`, `$push` (`$each`, `$slice`), `$pull`, `$addToSet`, positional `$` and `arrayFilters`, upsert; `deleteOne` / `deleteMany`.
 - Aggregation: `$match`, `$project`, `$group` (`$sum`, `$avg`, `$min`, `$max`, `$count`), `$sort`, `$limit`, `$unwind`, `$lookup` (also with `let` + `pipeline` for correlated cases), `$facet`, `$bucket`, `$setWindowFields` (rank, streaks), `$unionWith` (UNION), `$setIntersection` / `$setDifference`.
 - A multi-document transaction (`session.withTransaction`) for token rotation and account deletion; `explain("executionStats")` for 3-4 queries showing `IXSCAN` and keys examined close to documents returned.
 - Respects the Free limits: no server-side JavaScript, at most 50 stages, sorts on indexed fields.
 - **Deliverable:** SQL-to-MongoDB comparison table (query number, SQL construct, MongoDB construct) for the thesis.
+- **Result (Tasks M6-M10):** `queries.js` with 18 queries numbered as in Oracle, all with the same rows and values as Oracle; `dml.js` with the update operators, upserts, deletes, 9 expected failures and the transactions (token rotation, `eraseUser`); `explain.js` shows `IXSCAN` for five lookups; comparison table in the M8 result of `docs/MongoDB_task_plan.md` and, shortened, as Table 4.3 of the thesis.
 
 **Task D3.4: Backend data layer (FastAPI) - TODO (12 h, together with Task 5.1)**
 - `api/db/client.py`: one `AsyncMongoClient` per process, opened and closed in the FastAPI lifespan, `uuidRepresentation="standard"`, `tz_aware=True`, timeouts, `retryWrites`.

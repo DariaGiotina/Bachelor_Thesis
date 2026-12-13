@@ -133,13 +133,15 @@ The plan front-loads these four results. Nothing from week 3 starts before all f
 - MongoDB section: files, version, how to start the container, run order (`setup.js`, `seed.js`, `functions.js`, `queries.js`, `dml.js`), the rules a validator cannot express and where they are enforced.
 - **Result:** `db/README.md` has a MongoDB section before the Oracle one: version (8.0.38, one-member replica set `rs0` for transactions), the 9 files of `db/mongo/`, the `docker run` and `rs.initiate` commands, the run order with what each script prints, the rules a validator cannot express grouped by where they are enforced (indexes, transactions in `functions.js`, backend), with a pointer to the full list of 44, and the error codes shared with Oracle.
 
-**Task M12: Thesis section 4.3 "Modelul fizic al datelor (MongoDB)" (part of D4.1) - TODO (5 h)**
+**Task M12: Thesis section 4.3 "Modelul fizic al datelor (MongoDB)" (part of D4.1) - DONE (2026-12-13)**
 - Mapping table from tables to collections, embedding versus references, the copied values compared with BCNF, validation and indexes, the function, the query comparison table (shortened), the check results.
 - At most 3 pages; every new term (document, collection, embedding, validator, index, aggregation pipeline, replica set, transaction) explained where it first appears; references to the MongoDB manual.
+- **Result:** section 4.3 of the thesis, about 3 pages: the terms (document, collection, embedding, reference, replica set, validator, index, partial and TTL index, aggregation pipeline, execution plan) explained where they first appear; Table 4.2 maps the 27 tables to the 13 collections; the six copied values and the BCNF decisions they relax; validators, the 44 rules enforced elsewhere, 21 indexes and 4 views; the functions with transactions (`addAnalysisPhoto`, `eraseUser`, `exportUserJson`); Table 4.3 with 8 of the 18 query pairs; the check results, including the barcode index bug. The long MongoDB paragraph of 4.1 moved into 4.3, so 4.1 keeps only the overview. Four references to the MongoDB manual added (schema validation, indexes, aggregation, explain results); thesis 63 -> 65 pages.
 
-**Task M13: Close the month - TODO (2 h)**
+**Task M13: Close the month - DONE (2026-12-13)**
 - Mark D2.1-D2.3, D3.1 (local part), D3.2 and D3.3 as DONE in `docs/DB_task_plan.md`, each with a short result; journal entry; commit.
 - Remaining hours are buffer for anything that slipped.
+- **Result:** D2.1, D2.2, D2.3, D3.1 (local part), D3.2 and D3.3 marked DONE in `docs/DB_task_plan.md`, each with its result and the M task it came from. Still open: the Atlas part of D3.1 and the fourth diagram page (both optional here).
 
 ## OPTIONAL (only after all of the above)
 

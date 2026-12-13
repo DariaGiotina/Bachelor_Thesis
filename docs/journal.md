@@ -9,6 +9,14 @@ Running log of decisions and why. Newest first.
 - **No SCIN photos** on the slides, because the images are not redistributed; charts and diagrams are used instead. The charts can be edited in PowerPoint; their data labels are fixed text with a decimal comma, so they must be changed by hand if the data changes.
 - **Fix:** `ml/model_card.md` said redness_rosacea has 44 training cases; 44 is the total (about 30 for training and 6 for testing per split).
 
+## 2026-12-13: Thesis section 4.3 on the MongoDB model and the database plan closed (Tasks M12, M13)
+
+- **Thesis 4.3 "Modelul fizic al datelor (MongoDB)":** about three pages. It explains document, collection, embedding and reference, replica set, validator, index (unique, partial, TTL), aggregation pipeline and execution plan where each first appears. Table 4.2 maps the 27 tables to the 13 collections; Table 4.3 pairs 8 of the 18 SQL queries with their MongoDB construct. It also covers the six values copied on purpose and which BCNF decision each relaxes, the 44 rules enforced outside the validators, the functions that use transactions, and the check results, including the barcode index bug found with `explain`.
+- **Why the long paragraph moved:** the MongoDB paragraph at the end of 4.1 had grown with every task; it now lives in 4.3 in shorter pieces, and 4.1 keeps only the two-sentence overview with a pointer, so the thesis grew by two pages (63 to 65), not three.
+- **References:** four pages of the MongoDB manual (schema validation, indexes, aggregation, explain results); citations renumbered in order of first appearance.
+- **Database plan:** D2.1, D2.2, D2.3, D3.1 (local part), D3.2 and D3.3 are marked done in `docs/DB_task_plan.md`, each pointing to the task that produced it. Still open: the Atlas cluster (rest of D3.1) and the optional document-model diagram page.
+- **Next:** backend data layer (D3.4) together with the API work.
+
 ## 2026-12-09: MongoDB index use, full check against Oracle and README (Tasks M10, M11)
 
 - **Index use:** `db/mongo/explain.js` asks the server for its execution plan (`explain("executionStats")`) for five frequent lookups: user by e-mail, refresh token by hash, the 20 latest analyses of a user, product by barcode and a month of daily logs. All five read through their index (`IXSCAN`), none scans the collection, the analyses come out already sorted by the index, and no lookup examines more keys than it returns.
