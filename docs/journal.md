@@ -2,6 +2,13 @@
 
 Running log of decisions and why. Newest first.
 
+## 2026-12-13: Presentation of the ML part
+
+- **File:** `docs/Prezentare_ML_Giotina.pptx` (Romanian, 23 slides and a 4-slide appendix, with speaker notes): data, labels, splits, the compared models, training, metrics, results per research question, how the app model was chosen, limits and next steps.
+- **Numbers:** all come from the stored results (`ml/results/`, `ml/reports/`); no experiment was rerun and no new result is reported, so the thesis text does not change. The source file is named on the result slides.
+- **No SCIN photos** on the slides, because the images are not redistributed; charts and diagrams are used instead. The charts can be edited in PowerPoint; their data labels are fixed text with a decimal comma, so they must be changed by hand if the data changes.
+- **Fix:** `ml/model_card.md` said redness_rosacea has 44 training cases; 44 is the total (about 30 for training and 6 for testing per split).
+
 ## 2026-12-09: MongoDB index use, full check against Oracle and README (Tasks M10, M11)
 
 - **Index use:** `db/mongo/explain.js` asks the server for its execution plan (`explain("executionStats")`) for five frequent lookups: user by e-mail, refresh token by hash, the 20 latest analyses of a user, product by barcode and a month of daily logs. All five read through their index (`IXSCAN`), none scans the collection, the analyses come out already sorted by the index, and no lookup examines more keys than it returns.

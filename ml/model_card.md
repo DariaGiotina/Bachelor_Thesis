@@ -83,7 +83,7 @@ I-II / III-IV / V-VI: darker skin stays the weakest group outside SCIN.
   only 4.6% of the time). The app therefore never presents the result as a safety check.
 - **Fairness of the filter:** it flags 8.8% of normal SCIN photos of eFST V-VI vs 3.6% of I-II, so users with
   darker skin get "unusual photo" more often.
-- **redness_rosacea** has 44 training cases; its results are unstable.
+- **redness_rosacea** has 44 cases in total (about 30 for training and 6 in the test split per seed); its results are unstable.
 - **Questionnaire:** not used. It gave no measurable gain over the photo (E1, E2), so the app asks questions
   for safety and context only.
 - **Grad-CAM maps** of this model sit mostly on the black padding in 3.7% of test cases (padding ratio > 2), so the
