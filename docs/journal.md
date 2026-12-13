@@ -4,7 +4,7 @@ Running log of decisions and why. Newest first.
 
 ## 2026-12-13: Presentation of the ML part
 
-- **File:** `docs/Prezentare_ML_Giotina.pptx` (Romanian, 15 slides, with a plain-words explanation on the content slides and speaker notes): data, labels, splits, the compared models, training, metrics, main results, how the app model was chosen, limits and next steps.
+- **File:** `docs/Prezentare_ML_Giotina.pptx` (Romanian, 15 slides, with short definitions of the terms on each content slide): data, labels, splits, the compared models, training, metrics, main results, how the app model was chosen, limits and next steps.
 - **Numbers:** all come from the stored results (`ml/results/`, `ml/reports/`); no experiment was rerun and no new result is reported, so the thesis text does not change. The source file is named on the result slides.
 - **No SCIN photos** on the slides, because the images are not redistributed; charts and diagrams are used instead. The charts can be edited in PowerPoint; their data labels are fixed text with a decimal comma, so they must be changed by hand if the data changes.
 - **Fix:** `ml/model_card.md` said redness_rosacea has 44 training cases; 44 is the total (about 30 for training and 6 for testing per split).
