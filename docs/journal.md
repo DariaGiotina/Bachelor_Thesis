@@ -9,6 +9,16 @@ Running log of decisions and why. Newest first.
 - **No SCIN photos** on the slides, because the images are not redistributed; charts and diagrams are used instead. The charts can be edited in PowerPoint; their data labels are fixed text with a decimal comma, so they must be changed by hand if the data changes.
 - **Fix:** `ml/model_card.md` said redness_rosacea has 44 training cases; 44 is the total (about 30 for training and 6 for testing per split).
 
+## 2026-12-15: Database tests and parity with Oracle (Task D3.6, database part)
+
+- **Why now:** after the MongoDB plan, the database plan's order puts the tests and the parity check before the backend data layer; everything except owner isolation can be tested without the backend.
+- **Done:** `db/tests/`, 45 pytest tests against the real local server (a mock would not reproduce validators, indexes or transactions). Each test builds its own database with `setup.js` and `seed.js`, so the tests check exactly what the scripts create, and drops it afterwards.
+- **What they cover:** every validator refuses a missing field, a wrong type and an out-of-set value; every unique index, including the partial ones; the TTL options; token rotation and reuse detection in transactions; the 3-photo limit; erasure and export; seed counts, queries and index plans. `test_parity_oracle.py` compares the 18 shared queries row by row and the 4 views with Oracle, and skips itself when Oracle is not available.
+- **Bug found and fixed:** two photo indexes had the same problem as the barcode index in M10: their partial filter used `$type`, which an equality lookup does not imply, so finding the progress photo of a day or a photo by its heat-map key scanned the whole collection. The filters are now `$exists: true` and `$gt: ""`; `explain.js` checks 7 lookups instead of 5.
+- **Also checked:** a test first reported that the export listed 4 of 6 photos; the export was right (progress photos appear as a plain key under their log day), the test was corrected.
+- **Result:** 45 passed, twice in a row with Oracle up; 26 passed and 19 skipped without Oracle. The full chain still passes.
+- **Next:** D3.4 backend data layer (with owner-isolation tests), D3.1 Atlas cluster (needs the Atlas account).
+
 ## 2026-12-13: Thesis section 4.3 on the MongoDB model and the database plan closed (Tasks M12, M13)
 
 - **Thesis 4.3 "Modelul fizic al datelor (MongoDB)":** about three pages. It explains document, collection, embedding and reference, replica set, validator, index (unique, partial, TTL), aggregation pipeline and execution plan where each first appears. Table 4.2 maps the 27 tables to the 13 collections; Table 4.3 pairs 8 of the 18 SQL queries with their MongoDB construct. It also covers the six values copied on purpose and which BCNF decision each relaxes, the 44 rules enforced outside the validators, the functions that use transactions, and the check results, including the barcode index bug found with `explain`.

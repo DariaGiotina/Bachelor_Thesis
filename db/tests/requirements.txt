@@ -1,0 +1,4 @@
+# Database tests (db/tests): pytest against the local MongoDB container; Oracle optional (parity)
+pymongo>=4.10
+pytest>=8
+oracledb>=2.0

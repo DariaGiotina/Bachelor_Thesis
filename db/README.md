@@ -25,7 +25,8 @@ The app stores its data in MongoDB (Atlas, EU region). The same design, schema v
 | `mongo/functions.js` | `exportUserJson`, `addAnalysisPhoto`, `addProgressPhoto`, `eraseUser` (counterparts of the Oracle PL/SQL) |
 | `mongo/queries.js` | 18 queries mirroring Oracle queries with the same numbers, each with its expected count |
 | `mongo/dml.js` | inserts, updates, upserts, deletes, 9 writes that must fail, transactions; works on a temporary user that it erases at the end |
-| `mongo/explain.js` | `explain("executionStats")` for 5 lookups: each must use its index and examine no more keys than it returns |
+| `mongo/explain.js` | `explain("executionStats")` for 7 lookups: each must use its index and examine no more keys than it returns |
+| `tests/` | pytest suite against the local server, with the parity test against Oracle (see *Tests*) |
 
 **Starting the container:**
 
@@ -50,6 +51,15 @@ The replica set is initiated once; its configuration is kept in the volume. The 
 | 5 | `dml.js` | data changes and expected failures, prints `DML OK`; the seed data is unchanged afterwards |
 
 Example: `docker exec -w /opt/skincare/mongo skincare-mongo mongosh --quiet mongodb://localhost:27017/skincare --eval "var withTtl = false; load('setup.js')"`, then `load('seed.js')`, and `load('functions.js'); load('queries.js')`, `load('functions.js'); load('dml.js')` the same way.
+
+**Tests** (`db/tests/`, pytest, against the real server, never a mock, because a mock does not reproduce validators, unique and TTL indexes or transactions). Each test database is built by `setup.js` and `seed.js` themselves and dropped at the end; the shared `skincare` database is not touched.
+
+```
+pip install -r db/tests/requirements.txt
+cd db/tests && pytest -q
+```
+
+They check: the validator of each of the 13 collections against its `schema/*.json` file and that each refuses a missing required field, a wrong type and a value outside its set; every unique and partial unique index (and that many products without a barcode and many photos without a heat map are allowed); the TTL options; token rotation and reuse detection in transactions; the limit of 3 photos per analysis; that `eraseUser` leaves nothing of the user and nothing of other users is lost; that the export lists every collection and photo of the user; the seed row counts, the 18 queries and the index plans. With `ORACLE_PASSWORD` set (and optionally `ORACLE_DSN`), `test_parity_oracle.py` also compares the 18 queries row by row and the 4 views with Oracle; without it those tests are skipped. Variables `MONGO_URI` and `MONGO_CONTAINER` override the defaults of the container above.
 
 **Rules a validator cannot express** (a validator checks one document at a time against fixed values; the full list of 44 rules is in `mongo/schema/not_in_validators.md`):
 

@@ -26,8 +26,8 @@ Every `CHECK` of `db/oracle/skincare.sql` has either a rule in `db/mongo/schema/
 | At most 3 photos per analysis (`photo_ids` is limited to 3, the photos themselves are not counted) | dictionary, ANALYSIS_PHOTO; `photo_api` of `plsql.sql` | `addAnalysisPhoto` in `functions.js` (Task M9): the update that pushes the photo id matches only when `photo_ids.2` does not exist, in the same transaction as the photo |
 | `photo_ids` of an analysis match the photos with that `analysis_id` | copied values table | `addAnalysisPhoto` writes both in one transaction (Task M9) |
 | `captured_at` and `granted_at` not in the future | dictionary, PHOTO | backend |
-| `object_key` and `heatmap_key` are unique when present | `uq_photo_object_key`, unique heatmap | unique indexes (Task M4; `heatmap_key` with a partial filter) |
-| One progress photo per log day (`log_id` unique among PROGRESS photos) | `uq_progress_photo_log` | partial unique index on `photos.log_id` (Task M4) |
+| `object_key` and `heatmap_key` are unique when present | `uq_photo_object_key`, unique heatmap | unique indexes (Task M4; `heatmap_key` with the partial filter `$gt: ""`, which an equality lookup implies, so the index is also used for lookups) |
+| One progress photo per log day (`log_id` unique among PROGRESS photos) | `uq_progress_photo_log` | partial unique index on `photos.log_id` with filter `$exists: true` (Task M4; tested in `db/tests/`) |
 | A progress photo needs its log day to exist | `fk_progress_photo_log`, dictionary | `addProgressPhoto` in `functions.js` checks the log day inside its transaction (Task M9) |
 | An ANALYSIS photo points to an analysis of the same user | dictionary, ANALYSIS_PHOTO | backend |
 | Every PHOTO row has its subclass fields (total) and exactly one kind (disjoint) | assertions and triggers of `plsql.sql` | built in: the `oneOf` of `photos.json` |

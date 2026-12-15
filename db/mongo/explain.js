@@ -32,6 +32,10 @@ const CASES = [
     run: () => db.products.find({ barcode: "3401575645851" }) },
   { no: "E5", what: "calendar: zilele de jurnal ale unei luni", index: "uq_daily_logs_user_date",
     run: () => db.daily_logs.find({ user_id: ana, log_date: { $gte: ISODate("2026-10-01T00:00:00Z"), $lt: ISODate("2026-11-01T00:00:00Z") } }) },
+  { no: "E6", what: "jurnal: fotografia de progres a unei zile", index: "uq_photos_log",
+    run: () => db.photos.find({ log_id: db.photos.findOne({ kind: "PROGRESS" }).log_id }) },
+  { no: "E7", what: "rezultat: fotografia după cheia hărții de căldură", index: "uq_photos_heatmap",
+    run: () => db.photos.find({ heatmap_key: db.photos.findOne({ heatmap_key: { $gt: "" } }).heatmap_key }) },
 ];
 
 let failures = 0;

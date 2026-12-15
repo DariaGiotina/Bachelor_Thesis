@@ -67,11 +67,13 @@ const INDEXES = [
   ["skin_analyses", { user_id: 1, created_at: -1 }, { name: "ix_skin_analyses_user_created" }],
 
   // fotografii: cheia obiectului unică; după utilizator și tip; o fotografie de progres pe zi;
-  // cheia hărții de căldură unică atunci când există
+  // cheia hărții de căldură unică atunci când există. Filtrele parțiale sunt alese astfel încât o
+  // căutare prin egalitate să le implice ($exists, $gt), altfel planificatorul nu folosește indexul
+  // (cum se întâmpla cu $type, vezi explain.js)
   ["photos", { object_key: 1 }, { name: "uq_photos_object_key", unique: true }],
   ["photos", { user_id: 1, kind: 1 }, { name: "ix_photos_user_kind" }],
-  ["photos", { log_id: 1 }, { name: "uq_photos_log", unique: true, partialFilterExpression: { log_id: { $type: "binData" } } }],
-  ["photos", { heatmap_key: 1 }, { name: "uq_photos_heatmap", unique: true, partialFilterExpression: { heatmap_key: { $type: "string" } } }],
+  ["photos", { log_id: 1 }, { name: "uq_photos_log", unique: true, partialFilterExpression: { log_id: { $exists: true } } }],
+  ["photos", { heatmap_key: 1 }, { name: "uq_photos_heatmap", unique: true, partialFilterExpression: { heatmap_key: { $gt: "" } } }],
 
   // chestionar și date de referință: câmpul de cod și numele sunt unice
   ["questions", { field_key: 1 }, { name: "uq_questions_field_key", unique: true }],
